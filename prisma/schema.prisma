@@ -1,0 +1,256 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model activity_logs {
+  id            String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  actor_user_id String?  @db.Uuid
+  action        String   @db.VarChar(100)
+  entity_type   String   @db.VarChar(100)
+  entity_id     String   @db.Uuid
+  old_values    Json?
+  new_values    Json?
+  ip_address    String?  @db.VarChar(100)
+  user_agent    String?
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+  users         users?   @relation(fields: [actor_user_id], references: [id], onUpdate: NoAction, map: "fk_activity_logs_actor")
+
+  @@index([actor_user_id], map: "idx_activity_logs_actor_user_id")
+  @@index([created_at(sort: Desc)], map: "idx_activity_logs_created_at")
+  @@index([entity_type, entity_id], map: "idx_activity_logs_entity")
+}
+
+model assignments {
+  id                                           String        @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  conversation_id                              String        @db.Uuid
+  assigned_to_user_id                          String        @db.Uuid
+  assigned_by_user_id                          String        @db.Uuid
+  assigned_at                                  DateTime      @default(now()) @db.Timestamptz(6)
+  unassigned_at                                DateTime?     @db.Timestamptz(6)
+  notes                                        String?
+  users_assignments_assigned_by_user_idTousers users         @relation("assignments_assigned_by_user_idTousers", fields: [assigned_by_user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_assignments_assigned_by")
+  users_assignments_assigned_to_user_idTousers users         @relation("assignments_assigned_to_user_idTousers", fields: [assigned_to_user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_assignments_assigned_to")
+  conversations                                conversations @relation(fields: [conversation_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_assignments_conversation")
+
+  @@index([assigned_to_user_id], map: "idx_assignments_assigned_to_user_id")
+  @@index([conversation_id], map: "idx_assignments_conversation_id")
+}
+
+model attachments {
+  id                 String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  message_id         String   @db.Uuid
+  file_name          String   @db.VarChar(255)
+  original_file_name String   @db.VarChar(255)
+  mime_type          String   @db.VarChar(100)
+  file_size          BigInt
+  storage_path       String
+  uploaded_by        String?  @db.Uuid
+  created_at         DateTime @default(now()) @db.Timestamptz(6)
+  messages           messages @relation(fields: [message_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_attachments_message")
+  users              users?   @relation(fields: [uploaded_by], references: [id], onUpdate: NoAction, map: "fk_attachments_uploaded_by")
+
+  @@index([message_id], map: "idx_attachments_message_id")
+}
+
+model conversation_members {
+  id              String        @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  conversation_id String        @db.Uuid
+  user_id         String        @db.Uuid
+  joined_at       DateTime      @default(now()) @db.Timestamptz(6)
+  conversations   conversations @relation(fields: [conversation_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_conversation_members_conversation")
+  users           users         @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_conversation_members_user")
+
+  @@unique([conversation_id, user_id], map: "uq_conversation_members")
+  @@index([conversation_id], map: "idx_conversation_members_conversation_id")
+  @@index([user_id], map: "idx_conversation_members_user_id")
+}
+
+model conversations {
+  id                   String                   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  customer_id          String                   @db.Uuid
+  title                String?                  @db.VarChar(255)
+  status               conversation_status_enum @default(OPEN)
+  assigned_staff_id    String?                  @db.Uuid
+  last_message_at      DateTime?                @db.Timestamptz(6)
+  created_at           DateTime                 @default(now()) @db.Timestamptz(6)
+  updated_at           DateTime                 @default(now()) @db.Timestamptz(6)
+  closed_at            DateTime?                @db.Timestamptz(6)
+  assignments          assignments[]
+  conversation_members conversation_members[]
+  users                users?                   @relation(fields: [assigned_staff_id], references: [id], onUpdate: NoAction, map: "fk_conversations_assigned_staff")
+  customers            customers                @relation(fields: [customer_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_conversations_customer")
+  messages             messages[]
+
+  @@index([assigned_staff_id], map: "idx_conversations_assigned_staff_id")
+  @@index([customer_id], map: "idx_conversations_customer_id")
+  @@index([last_message_at(sort: Desc)], map: "idx_conversations_last_message_at")
+  @@index([status], map: "idx_conversations_status")
+}
+
+model customers {
+  id                                String               @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  full_name                         String               @db.VarChar(255)
+  email                             String?              @unique @db.VarChar(255)
+  phone_number                      String?              @unique @db.VarChar(50)
+  company_name                      String?              @db.VarChar(255)
+  notes                             String?
+  status                            customer_status_enum @default(LEAD)
+  created_by                        String?              @db.Uuid
+  updated_by                        String?              @db.Uuid
+  created_at                        DateTime             @default(now()) @db.Timestamptz(6)
+  updated_at                        DateTime             @default(now()) @db.Timestamptz(6)
+  deleted_at                        DateTime?            @db.Timestamptz(6)
+  conversations                     conversations[]
+  users_customers_created_byTousers users?               @relation("customers_created_byTousers", fields: [created_by], references: [id], onUpdate: NoAction, map: "fk_customers_created_by")
+  users_customers_updated_byTousers users?               @relation("customers_updated_byTousers", fields: [updated_by], references: [id], onUpdate: NoAction, map: "fk_customers_updated_by")
+  messages                          messages[]
+
+  @@index([email], map: "idx_customers_email")
+  @@index([full_name], map: "idx_customers_full_name")
+  @@index([phone_number], map: "idx_customers_phone_number")
+  @@index([status], map: "idx_customers_status")
+}
+
+model messages {
+  id                 String            @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  conversation_id    String            @db.Uuid
+  sender_user_id     String?           @db.Uuid
+  sender_customer_id String?           @db.Uuid
+  message_type       message_type_enum @default(TEXT)
+  content            String
+  is_edited          Boolean           @default(false)
+  sent_at            DateTime          @default(now()) @db.Timestamptz(6)
+  created_at         DateTime          @default(now()) @db.Timestamptz(6)
+  attachments        attachments[]
+  conversations      conversations     @relation(fields: [conversation_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_messages_conversation")
+  customers          customers?        @relation(fields: [sender_customer_id], references: [id], onUpdate: NoAction, map: "fk_messages_sender_customer")
+  users              users?            @relation(fields: [sender_user_id], references: [id], onUpdate: NoAction, map: "fk_messages_sender_user")
+
+  @@index([conversation_id], map: "idx_messages_conversation_id")
+  @@index([conversation_id, sent_at(sort: Desc)], map: "idx_messages_conversation_sent_at")
+  @@index([sender_user_id], map: "idx_messages_sender_user_id")
+  @@index([sent_at(sort: Desc)], map: "idx_messages_sent_at")
+}
+
+model notifications {
+  id         String                 @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  user_id    String                 @db.Uuid
+  title      String                 @db.VarChar(255)
+  content    String
+  type       notification_type_enum
+  is_read    Boolean                @default(false)
+  read_at    DateTime?              @db.Timestamptz(6)
+  created_at DateTime               @default(now()) @db.Timestamptz(6)
+  users      users                  @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_notifications_user")
+
+  @@index([created_at(sort: Desc)], map: "idx_notifications_created_at")
+  @@index([user_id], map: "idx_notifications_user_id")
+  @@index([user_id, is_read], map: "idx_notifications_user_read")
+}
+
+model roles {
+  id          String       @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  role_name   String       @db.VarChar(100)
+  role_code   String       @unique @db.VarChar(50)
+  description String?
+  created_at  DateTime     @default(now()) @db.Timestamptz(6)
+  updated_at  DateTime     @default(now()) @db.Timestamptz(6)
+  user_roles  user_roles[]
+}
+
+model user_roles {
+  id         String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  user_id    String   @db.Uuid
+  role_id    String   @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  roles      roles    @relation(fields: [role_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_user_roles_role")
+  users      users    @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_user_roles_user")
+
+  @@unique([user_id, role_id], map: "uq_user_roles_user_role")
+  @@index([role_id], map: "idx_user_roles_role_id")
+  @@index([user_id], map: "idx_user_roles_user_id")
+}
+
+model users {
+  id                                                 String                 @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  email                                              String                 @unique @db.VarChar(255)
+  password_hash                                      String
+  full_name                                          String                 @db.VarChar(255)
+  avatar_url                                         String?
+  status                                             user_status_enum       @default(ACTIVE)
+  last_login_at                                      DateTime?              @db.Timestamptz(6)
+  created_at                                         DateTime               @default(now()) @db.Timestamptz(6)
+  updated_at                                         DateTime               @default(now()) @db.Timestamptz(6)
+  deleted_at                                         DateTime?              @db.Timestamptz(6)
+  activity_logs                                      activity_logs[]
+  assignments_assignments_assigned_by_user_idTousers assignments[]          @relation("assignments_assigned_by_user_idTousers")
+  assignments_assignments_assigned_to_user_idTousers assignments[]          @relation("assignments_assigned_to_user_idTousers")
+  attachments                                        attachments[]
+  conversation_members                               conversation_members[]
+  conversations                                      conversations[]
+  customers_customers_created_byTousers              customers[]            @relation("customers_created_byTousers")
+  customers_customers_updated_byTousers              customers[]            @relation("customers_updated_byTousers")
+  messages                                           messages[]
+  notifications                                      notifications[]
+  user_roles                                         user_roles[]
+
+  @@index([created_at(sort: Desc)], map: "idx_users_created_at")
+  @@index([status], map: "idx_users_status")
+}
+
+model webhook_events {
+  id            String              @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  event_id      String              @unique @db.VarChar(255)
+  event_type    String              @db.VarChar(100)
+  payload       Json
+  status        webhook_status_enum @default(PENDING)
+  error_message String?
+  received_at   DateTime            @default(now()) @db.Timestamptz(6)
+  processed_at  DateTime?           @db.Timestamptz(6)
+
+  @@index([received_at(sort: Desc)], map: "idx_webhook_events_received_at")
+  @@index([status], map: "idx_webhook_events_status")
+}
+
+enum conversation_status_enum {
+  OPEN
+  ASSIGNED
+  PENDING
+  CLOSED
+}
+
+enum customer_status_enum {
+  LEAD
+  ACTIVE
+  INACTIVE
+}
+
+enum message_type_enum {
+  TEXT
+  FILE
+  SYSTEM
+}
+
+enum notification_type_enum {
+  NEW_MESSAGE
+  ASSIGNMENT
+  SYSTEM
+}
+
+enum user_status_enum {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum webhook_status_enum {
+  PENDING
+  PROCESSED
+  FAILED
+}
