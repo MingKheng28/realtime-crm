@@ -18,7 +18,15 @@
 
     "moduleResolution": "node",
 
-    "resolveJsonModule": true
+    "resolveJsonModule": true,
+
+    "baseUrl": ".",
+
+    "paths": {
+      "@/*": ["src/*"],
+      "@prisma/client": ["src/generated/prisma"],
+      "@libs/*": ["src/libs/*"]
+    }
   },
 
   "include": ["src"],
